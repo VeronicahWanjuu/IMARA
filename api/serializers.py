@@ -50,20 +50,15 @@ class FinancingRequestSerializer(serializers.ModelSerializer):
         read_only_fields = ["id", "status", "lender", "reviewed_at", "created_at"]
 
     def validate_amount(self, value: Decimal) -> Decimal:
-        if value < Decimal("1000.00"):
-            raise serializers.ValidationError("amount must be at least 1000")
+        if value < Decimal("500.00"):
+            raise serializers.ValidationError("amount must be at least 500")
         return value
-
-    def validate_merchant(self, merchant: Merchant) -> Merchant:
-        if not merchant.is_active:
-            raise serializers.ValidationError("this merchant account is not active")
-        return merchant
 
     def validate(self, data: dict) -> dict:
         # One open request per merchant at a time.
         # Stops Esther from accidentally stacking two loans.
         merchant = data.get("merchant")
-        if merchant:
+        if merchant and merchant.is_active:
             open_one = FinancingRequest.objects.filter(
                 merchant=merchant,
                 status__in=[FinancingRequest.PENDING, FinancingRequest.APPROVED],
