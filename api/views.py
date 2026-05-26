@@ -21,8 +21,6 @@ def health_check(request: Request) -> Response:
 
 
 class MerchantViewSet(viewsets.ModelViewSet):
-    # Covers merchant registration and profile covers David's "fast onboarding" goal.
-    # One POST call registers Esther. One GET retrieves her profile.
     queryset = Merchant.objects.all()
     serializer_class = MerchantSerializer
     http_method_names = ["get", "post", "patch", "delete", "head", "options"]
@@ -34,6 +32,15 @@ class MerchantViewSet(viewsets.ModelViewSet):
             qs = qs.filter(is_active=active.lower() == "true")
         return qs
 
+    def create(self, request: Request, *args, **kwargs) -> Response:
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        merchant = serializer.save()
+        return Response(
+            {"id": merchant.id, **serializer.data},
+            status=status.HTTP_201_CREATED
+        )
+
     def destroy(self, request: Request, *args, **kwargs) -> Response:
         merchant = self.get_object()
         merchant.is_active = False
@@ -42,16 +49,12 @@ class MerchantViewSet(viewsets.ModelViewSet):
 
 
 class LendingPartnerViewSet(viewsets.ModelViewSet):
-    # lenders need to exist as a resource so we can track who reviewed what.
     queryset = LendingPartner.objects.filter(is_active=True)
     serializer_class = LendingPartnerSerializer
     http_method_names = ["get", "post", "patch", "head", "options"]
 
 
 class FinancingRequestViewSet(viewsets.ModelViewSet):
-    # Handles request creation (merchant side) and listing (lender side).
-    # Pagination is on by default PAGE_SIZE=10 in settings.
-    # Peter wanted small payloads on mobile so 10 records is about 3KB per page.
     queryset = FinancingRequest.objects.all()
     http_method_names = ["get", "post", "patch", "head", "options"]
 
@@ -74,9 +77,13 @@ class FinancingRequestViewSet(viewsets.ModelViewSet):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         req = serializer.save()
+
         send_alert.delay(req.id, req.merchant.id, "created")
 
-        return Response(serializer.data, status=status.HTTP_201_CREATED)
+        return Response(
+            {"id": req.id, **serializer.data},
+            status=status.HTTP_201_CREATED
+        )
 
     def partial_update(self, request: Request, *args, **kwargs) -> Response:
         req = self.get_object()

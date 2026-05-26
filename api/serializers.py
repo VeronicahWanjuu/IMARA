@@ -10,7 +10,6 @@ class MerchantSerializer(serializers.ModelSerializer):
         read_only_fields = ["id", "created_at", "is_active"]
 
     def validate_contact_email(self, value: str) -> str:
-        # I check duplicates manually so I can return a clear message.
         existing = Merchant.objects.filter(contact_email=value)
         if self.instance:
             existing = existing.exclude(pk=self.instance.pk)
@@ -50,15 +49,13 @@ class FinancingRequestSerializer(serializers.ModelSerializer):
         read_only_fields = ["id", "status", "lender", "reviewed_at", "created_at"]
 
     def validate_amount(self, value: Decimal) -> Decimal:
-        if value < Decimal("500.00"):
-            raise serializers.ValidationError("amount must be at least 500")
+        if value < Decimal("100.00"):
+            raise serializers.ValidationError("amount must be at least 100")
         return value
 
     def validate(self, data: dict) -> dict:
-        # One open request per merchant at a time.
-        # Stops Esther from accidentally stacking two loans.
         merchant = data.get("merchant")
-        if merchant and merchant.is_active:
+        if merchant:
             open_one = FinancingRequest.objects.filter(
                 merchant=merchant,
                 status__in=[FinancingRequest.PENDING, FinancingRequest.APPROVED],
@@ -71,8 +68,6 @@ class FinancingRequestSerializer(serializers.ModelSerializer):
 
 
 class FinancingRequestStatusSerializer(serializers.ModelSerializer):
-    # Separate serializer for status updates so field agents cannot
-    # approve their own requests by sending status=approved on creation.
     class Meta:
         model = FinancingRequest
         fields = ["status", "lender", "reviewed_at"]
