@@ -70,7 +70,8 @@ class FinancingRequestSerializer(serializers.ModelSerializer):
 class FinancingRequestStatusSerializer(serializers.ModelSerializer):
     class Meta:
         model = FinancingRequest
-        fields = ["status", "lender", "reviewed_at"]
+        fields = ["id", "status", "lender", "reviewed_at"]
+        read_only_fields = ["id", "reviewed_at"]
 
     def validate_status(self, value: str) -> str:
         instance = self.instance
