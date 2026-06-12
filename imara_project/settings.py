@@ -1,5 +1,6 @@
 import os
 from pathlib import Path
+from datetime import timedelta
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -17,6 +18,9 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "rest_framework",
     "rest_framework.authtoken",
+    # I added authtoken so Django can store tokens in the database.
+    #like an ID card system each user gets one card
+    # they show at the door instead of their password every time.
     "api",
 ]
 
@@ -72,21 +76,25 @@ STATIC_URL = "static/"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 REST_FRAMEWORK = {
-    # Custom handler so every error looks the same from the feedback of the last assignment blueprint.
+    # I kept the custom error handler from F1 so errors still look the same.
     "EXCEPTION_HANDLER": "api.exceptions.custom_exception_handler",
-    # Page size 10 keeps responses small on Safaricom 2G as per Peter's requirement one of the stakeholders mentioned in the scenarios.
+    # Page size 10 keeps responses small on Safaricom 2G Peter's requirement.
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 10,
-    # Add token and session auth so the API knows who is calling (mobile API consumers and staff dashboard).
+    # I added token and session auth so the API knows who is calling.
+    # Token auth is for the mobile app and API consumers.
+    # Session auth is for the internal staff dashboard.
     "DEFAULT_AUTHENTICATION_CLASSES": [
         "rest_framework.authentication.TokenAuthentication",
         "rest_framework.authentication.SessionAuthentication",
     ],
+  
     "DEFAULT_PERMISSION_CLASSES": [
         "rest_framework.permissions.IsAuthenticated",
     ],
 }
 
+# Celery background alert delivery
 CELERY_BROKER_URL = os.environ.get("CELERY_BROKER_URL", "redis://localhost:6379/0")
 CELERY_RESULT_BACKEND = os.environ.get("CELERY_RESULT_BACKEND", "redis://localhost:6379/0")
 CELERY_ACCEPT_CONTENT = ["json"]
