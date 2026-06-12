@@ -1,0 +1,118 @@
+openapi: "3.0.3"
+info:
+  title: Imara Financial Services API
+  version: "1.0.0"
+  description: >
+    MVP API for merchant onboarding, financing requests, and async alerts.
+    Built for East African merchants and field agents on low-bandwidth
+    mobile connections in Kenya and Rwanda.
+
+paths:
+  /api/health/:
+    get:
+      summary: Health check
+      responses:
+        "200":
+          description: Service is running
+
+  /api/merchants/:
+    post:
+      summary: Register a merchant
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, registration_number, contact_email]
+              properties:
+                name:
+                  type: string
+                  example: Esther Mwangi Provisions
+                registration_number:
+                  type: string
+                  example: IMARA-M-001
+                contact_email:
+                  type: string
+                  example: esther@provisions.co.ke
+      responses:
+        "201":
+          description: Merchant registered
+        "400":
+          description: Validation error
+    get:
+      summary: List merchants
+      responses:
+        "200":
+          description: Paginated list
+
+  /api/merchants/{id}/:
+    get:
+      summary: Get one merchant
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Merchant detail
+        "404":
+          description: Not found
+
+  /api/financing/requests/:
+    post:
+      summary: Submit a financing request
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [merchant, amount, currency, term_days, purpose]
+              properties:
+                merchant:
+                  type: integer
+                  example: 1
+                amount:
+                  type: string
+                  example: "15000.00"
+                currency:
+                  type: string
+                  example: KES
+                term_days:
+                  type: integer
+                  example: 30
+                purpose:
+                  type: string
+                  example: Restocking before school term
+      responses:
+        "201":
+          description: Request created
+        "400":
+          description: Validation error
+    get:
+      summary: List financing requests (paginated)
+      responses:
+        "200":
+          description: Paginated list with results envelope
+
+  /api/alerts/:
+    get:
+      summary: Alert log entries (async evidence)
+      responses:
+        "200":
+          description: List of alert attempts
+
+components:
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+        field:
+          type: string
+        code:
+          type: integer
