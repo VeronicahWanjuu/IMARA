@@ -1,6 +1,6 @@
 from rest_framework import serializers
 from decimal import Decimal
-from .models import Merchant, LendingPartner, FinancingRequest, AlertLog
+from .models import Merchant, LendingPartner, FinancingRequest, AlertLog, AuditLog
 
 
 class MerchantSerializer(serializers.ModelSerializer):
@@ -87,3 +87,15 @@ class AlertLogSerializer(serializers.ModelSerializer):
         model = AlertLog
         fields = ["id", "merchant", "financing_request", "message", "status", "attempted_at"]
         read_only_fields = ["id", "attempted_at"]
+
+
+class AuditLogSerializer(serializers.ModelSerializer):
+    # I added this serializer so the audit trail is queryable via the API.
+    # Neema can call GET /api/audit/ to see who accessed what and when.
+    class Meta:
+        model = AuditLog
+        fields = [
+            "id", "request_user", "action", "resource",
+            "resource_id", "detail", "timestamp",
+        ]
+        read_only_fields = fields

@@ -157,7 +157,7 @@ class AlertLogViewSet(viewsets.ReadOnlyModelViewSet):
 
 class AuditLogViewSet(viewsets.ReadOnlyModelViewSet):
     # I added this so Neema can query the audit trail directly via the API.
-    # Read-only  nobody should be able to edit or delete audit records.
+    # Read-only nobody should be able to edit or delete audit records.
     queryset = AuditLog.objects.all()
     serializer_class = AuditLogSerializer
     permission_classes = [IsAuthenticated]
