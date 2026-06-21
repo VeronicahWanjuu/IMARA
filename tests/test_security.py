@@ -231,16 +231,7 @@ class TestFinancingRequestRBAC:
             "term_days": 30,
             "purpose": "Retrieve test",
         }, format="json")
-        # I use a plain client here so the retrieve test stays focused on read access
-        anon = APIClient()
-        anon_resp = anon.post("/api/financing/requests/", {
-            "merchant": merchant.id,
-            "amount": "3000.00",
-            "currency": "KES",
-            "term_days": 30,
-            "purpose": "Anon create for retrieve",
-        }, format="json")
-        request_id = anon_resp.data["id"]
+        request_id = create_resp.data["id"]
         response = regular_client.get(f"/api/financing/requests/{request_id}/")
         assert response.status_code == 200
 
