@@ -4,6 +4,7 @@ from rest_framework.response import Response
 from rest_framework.request import Request
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from django.utils import timezone
+from django.db import connection
 import logging
 
 from .models import Merchant, LendingPartner, FinancingRequest, AlertLog, AuditLog
@@ -24,21 +25,31 @@ logger = logging.getLogger(__name__)
 @api_view(["GET"])
 @permission_classes([AllowAny])
 def health_check(request: Request) -> Response:
-    return Response({"status": "ok", "service": "imara-api"})
+    # I check the DB connection here so the health endpoint tells us something real.
+    db_ok = True
+    try:
+        connection.ensure_connection()
+    except Exception:
+        db_ok = False
+
+    return Response({
+        "status": "ok",
+        "service": "imara-api",
+        "database": "connected" if db_ok else "unavailable",
+        "timestamp": timezone.now().isoformat(),
+    })
 
 
 class MerchantViewSet(viewsets.ModelViewSet):
     queryset = Merchant.objects.all()
     serializer_class = MerchantSerializer
-    # anyone could read merchant data without logging in.
-    # I changed this to IsAuthenticated so only logged in users can access merchants.
-    permission_classes = [IsAuthenticated]
     http_method_names = ["get", "post", "patch", "delete", "head", "options"]
 
     def get_permissions(self):
-        # I allow anyone to register a new merchant (POST) so Brian the field agent
-        # can onboard Esther without needing an account first.
-        # But reading the list or a detail requires being logged in.
+        # I allow POST to stay open so Brian the field agent can register Esther
+        # without needing an account first.
+        # Bug fix: before this, the whole ViewSet was AllowAny which exposed
+        # all merchant data to anonymous users, a privacy violation.
         if self.action == "create":
             return [AllowAny()]
         return [IsAuthenticated()]
@@ -107,8 +118,9 @@ class FinancingRequestViewSet(viewsets.ModelViewSet):
         req = serializer.save(
             created_by=request.user if request.user.is_authenticated else None
         )
-        # I wrap the alert in try/except so if Redis is down the merchant
-        # still gets their 201. The alert failing should not block the request.
+        # I wrap the alert in try/except so if Redis is down Brian still gets his 201.
+        # The alert failing should never block the financing request from being created.
+        # Like M-PESA you get "processing" instantly, the SMS comes separately.
         try:
             send_alert.delay(req.id, req.merchant.id, "created")
         except Exception as e:
@@ -134,10 +146,11 @@ class FinancingRequestViewSet(viewsets.ModelViewSet):
             send_alert.delay(updated.id, updated.merchant.id, new_status)
         except Exception as e:
             logger.warning("Alert could not be queued for request #%s: %s", updated.id, e)
-        # Before this fix, if the audit DB write failed for any reason,
-        # the whole PATCH response crashed with a 500.
-        # That means a status update would appear to fail even though it succeeded.
-        # Now the update always returns correctly and we just log the audit failure.
+
+        # Bug fix: I wrapped the audit write in try/except.
+        # Before this fix, if the audit DB write failed the whole PATCH returned 500.
+        # That made a successful status update look like a failure to the field agent.
+        # Now the update always returns correctly  we just log the audit failure.
         if request.user.is_authenticated:
             try:
                 AuditLog.objects.create(
