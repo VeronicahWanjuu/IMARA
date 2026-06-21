@@ -4,6 +4,7 @@ from rest_framework.response import Response
 from rest_framework.request import Request
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from django.utils import timezone
+import logging
 
 from .models import Merchant, LendingPartner, FinancingRequest, AlertLog, AuditLog
 from .permissions import IsStaffOrLender
@@ -17,18 +18,30 @@ from .serializers import (
 )
 from .tasks import send_alert
 
+logger = logging.getLogger(__name__)
+
 
 @api_view(["GET"])
-@permission_classes([AllowAny]) 
-def health_check(request: Request) -> Response:    
+@permission_classes([AllowAny])
+def health_check(request: Request) -> Response:
     return Response({"status": "ok", "service": "imara-api"})
 
 
 class MerchantViewSet(viewsets.ModelViewSet):
     queryset = Merchant.objects.all()
     serializer_class = MerchantSerializer
-    permission_classes = [AllowAny]
+    # anyone could read merchant data without logging in.
+    # I changed this to IsAuthenticated so only logged in users can access merchants.
+    permission_classes = [IsAuthenticated]
     http_method_names = ["get", "post", "patch", "delete", "head", "options"]
+
+    def get_permissions(self):
+        # I allow anyone to register a new merchant (POST) so Brian the field agent
+        # can onboard Esther without needing an account first.
+        # But reading the list or a detail requires being logged in.
+        if self.action == "create":
+            return [AllowAny()]
+        return [IsAuthenticated()]
 
     def get_queryset(self):
         qs = Merchant.objects.all()
@@ -40,7 +53,6 @@ class MerchantViewSet(viewsets.ModelViewSet):
     def create(self, request: Request, *args, **kwargs) -> Response:
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        # F2 addition: I record who registered this merchant
         merchant = serializer.save(
             created_by=request.user if request.user.is_authenticated else None
         )
@@ -59,22 +71,15 @@ class MerchantViewSet(viewsets.ModelViewSet):
 class LendingPartnerViewSet(viewsets.ModelViewSet):
     queryset = LendingPartner.objects.filter(is_active=True)
     serializer_class = LendingPartnerSerializer
-    permission_classes = [AllowAny]
+    permission_classes = [IsAuthenticated]
     http_method_names = ["get", "post", "patch", "head", "options"]
 
 
 class FinancingRequestViewSet(viewsets.ModelViewSet):
-    # F2 change: I applied IsStaffOrLender to the list action.
-    # A regular merchant should not see all financing requests from everyone.
-    # Only staff (Imara employees) and lenders (lending partners) can see the full list.
-    # Creating a request stays open so field agents can submit on behalf of merchants.
     queryset = FinancingRequest.objects.all()
     http_method_names = ["get", "post", "patch", "head", "options"]
 
     def get_permissions(self):
-        # list = GET /api/financing/requests/ staff and lenders only
-        # retrieve = GET /api/financing/requests/1/ authenticated users
-        # create = POST /api/financing/requests/ open
         if self.action == "list":
             return [IsStaffOrLender()]
         if self.action == "retrieve":
@@ -102,8 +107,12 @@ class FinancingRequestViewSet(viewsets.ModelViewSet):
         req = serializer.save(
             created_by=request.user if request.user.is_authenticated else None
         )
-        # Background alert Brian gets 201 immediately, SMS fires separately
-        send_alert.delay(req.id, req.merchant.id, "created")
+        # I wrap the alert in try/except so if Redis is down the merchant
+        # still gets their 201. The alert failing should not block the request.
+        try:
+            send_alert.delay(req.id, req.merchant.id, "created")
+        except Exception as e:
+            logger.warning("Alert could not be queued for request #%s: %s", req.id, e)
 
         return Response(
             {"id": req.id, **serializer.data},
@@ -120,32 +129,42 @@ class FinancingRequestViewSet(viewsets.ModelViewSet):
 
         updated = serializer.save()
         new_status = request.data.get("status", "updated")
-        send_alert.delay(updated.id, updated.merchant.id, new_status)
 
-        # F2 addition: I log this status change for Neema's audit trail
+        try:
+            send_alert.delay(updated.id, updated.merchant.id, new_status)
+        except Exception as e:
+            logger.warning("Alert could not be queued for request #%s: %s", updated.id, e)
+        # Before this fix, if the audit DB write failed for any reason,
+        # the whole PATCH response crashed with a 500.
+        # That means a status update would appear to fail even though it succeeded.
+        # Now the update always returns correctly and we just log the audit failure.
         if request.user.is_authenticated:
-            AuditLog.objects.create(
-                user=request.user,
-                request_user=str(request.user),
-                action="status_update",
-                resource="FinancingRequest",
-                resource_id=updated.id,
-                detail=f"status changed to {new_status}",
-            )
+            try:
+                AuditLog.objects.create(
+                    user=request.user,
+                    request_user=str(request.user),
+                    action="status_update",
+                    resource="FinancingRequest",
+                    resource_id=updated.id,
+                    detail=f"status changed to {new_status}",
+                )
+            except Exception as e:
+                logger.error("Audit log write failed for request #%s: %s", updated.id, e)
 
         return Response(serializer.data)
 
     def list(self, request: Request, *args, **kwargs) -> Response:
-        # F2 addition: I log every time the financing list is accessed
-        # so Neema can see who is browsing sensitive request data
         if request.user.is_authenticated:
-            AuditLog.objects.create(
-                user=request.user,
-                request_user=str(request.user),
-                action="list_access",
-                resource="FinancingRequest",
-                detail="accessed financing request list",
-            )
+            try:
+                AuditLog.objects.create(
+                    user=request.user,
+                    request_user=str(request.user),
+                    action="list_access",
+                    resource="FinancingRequest",
+                    detail="accessed financing request list",
+                )
+            except Exception as e:
+                logger.error("Audit log write failed on list access: %s", e)
         return super().list(request, *args, **kwargs)
 
 
@@ -156,8 +175,6 @@ class AlertLogViewSet(viewsets.ReadOnlyModelViewSet):
 
 
 class AuditLogViewSet(viewsets.ReadOnlyModelViewSet):
-    # I added this so Neema can query the audit trail directly via the API.
-    # Read-only nobody should be able to edit or delete audit records.
     queryset = AuditLog.objects.all()
     serializer_class = AuditLogSerializer
     permission_classes = [IsAuthenticated]
