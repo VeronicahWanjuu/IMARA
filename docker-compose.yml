@@ -1,0 +1,54 @@
+version: "3.9"
+
+# This compose file runs the Django app with Redis for background jobs.
+# I keep the web, worker, and Redis services together so the stack starts cleanly.
+services:
+
+# Redis is the broker and result backend for Celery.
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+ 
+  # Web is the main Django application served by Gunicorn.
+  web:
+    build: .
+    command: gunicorn imara_project.wsgi:application --bind 0.0.0.0:8000 --workers 2
+    ports:
+      - "8000:8000"
+    environment:
+      - SECRET_KEY=${SECRET_KEY:-dev-only-key-change-before-deploy}
+      - DEBUG=${DEBUG:-False}
+      - ALLOWED_HOSTS=${ALLOWED_HOSTS:-localhost,127.0.0.1}
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://redis:6379/0
+    depends_on:
+      redis:
+        condition: service_healthy
+    volumes:
+      - .:/app
+    # I run migrations automatically on startup so the DB is always up to date
+    entrypoint: >
+      sh -c "python manage.py migrate --noinput &&
+             gunicorn imara_project.wsgi:application --bind 0.0.0.0:8000 --workers 2"
+ 
+  # Worker handles the background Celery jobs.
+  worker:
+    build: .
+    command: celery -A imara_project worker --loglevel=info
+    environment:
+      - SECRET_KEY=${SECRET_KEY:-dev-only-key-change-before-deploy}
+      - DEBUG=${DEBUG:-False}
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://redis:6379/0
+    depends_on:
+      redis:
+        condition: service_healthy
+    volumes:
+      - .:/app
+ 
