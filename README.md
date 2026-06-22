@@ -210,3 +210,184 @@ This repo structure is also part of the authorship and integrity model. Over tim
 - earlier artifacts still present and improved
 - trade-off reasoning that evolves with the codebase
 - PR discussion and evidence tied to each assessment stage
+
+# Imara Financial Services — MVP API
+
+**Branch:** f1/mvp
+**Stack:** Python · Django · Django REST Framework · Celery · Redis · SQLite
+
+---
+
+
+This API is the first working slice of that platform. It handles merchant registration,
+financing requests, and background alerts  built to work on the kind of mobile connections
+field agents actually use in western Kenya and Rwanda.
+
+---
+
+## Setup
+
+### 1. Clone and enter the repo
+git clone https://github.com/YOUR-USERNAME/advanced-python-imara-VeronicahWanjuu.git
+cd advanced-python-imara-VeronicahWanjuu
+
+### 2. Create and activate a virtual environment
+python -m venv .venv
+.venv\Scripts\activate
+
+### 3. Install dependencies
+pip install -r requirements.txt
+
+### 4. Set up environment variables
+copy .env.example .env
+Edit `.env` and set your own SECRET_KEY.
+
+### 5. Create the database
+python manage.py migrate
+
+### 6. Start the server
+python manage.py runserver
+
+Visit `http://127.0.0.1:8000/api/` to see the browsable API.
+
+---
+
+## Environment Variables
+
+| Variable | Required | Purpose |
+|---|---|---|
+| `SECRET_KEY` | Yes | Django secret key |
+| `DEBUG` | Yes | True for local dev |
+| `ALLOWED_HOSTS` | Yes | Comma-separated hosts |
+| `CELERY_BROKER_URL` | For alerts | Redis connection |
+| `CELERY_RESULT_BACKEND` | For alerts | Redis result storage |
+
+---
+
+## Starting the Async Worker
+
+When a financing request is created, the API returns 201 immediately.
+A background alert fires separately via Celery — the field agent does not wait for it.
+
+Install Redis on Windows: https://github.com/microsoftarchive/redis/releases
+
+Start Redis in a separate terminal:
+redis-server
+
+Start the Celery worker in a separate terminal with .venv active:
+celery -A imara_project worker --loglevel=info
+
+Check alert evidence at `GET /api/alerts/`
+
+---
+
+## Endpoints
+
+### Error format — consistent across all endpoints
+```json
+{ "error": "message", "field": "field_name", "code": 400 }
+```
+
+---
+
+### Health
+GET /api/health/
+Returns `200 {"status": "ok", "service": "imara-api"}`
+
+---
+
+### Merchants
+
+Register a merchant:
+POST /api/merchants/
+Content-Type: application/json
+{
+"name": "Esther Mwangi Provisions",
+"registration_number": "IMARA-M-001",
+"contact_email": "esther@provisions.co.ke"
+}
+Returns `201 {"id": 1, "name": "Esther Mwangi Provisions", "is_active": true, ...}`
+
+Get one merchant:
+GET /api/merchants/1/
+Returns `200 {"id": 1, "name": "Esther Mwangi Provisions", ...}`
+
+List merchants:
+GET /api/merchants/
+GET /api/merchants/?is_active=true
+
+---
+
+### Financing Requests
+
+Submit a request:
+POST /api/financing/requests/
+Content-Type: application/json
+{
+"merchant": 1,
+"amount": "15000.00",
+"currency": "KES",
+"term_days": 30,
+"purpose": "Restocking cooking oil and flour before school term"
+}
+Returns `201 {"id": 1, "status": "pending", ...}`
+
+List requests (paginated):
+GET /api/financing/requests/
+GET /api/financing/requests/?status=pending
+Returns:
+```json
+{
+  "count": 1,
+  "next": null,
+  "previous": null,
+  "results": [...]
+}
+```
+
+---
+
+### Lenders
+
+Register a lender:
+POST /api/lenders/
+Content-Type: application/json
+{
+"company_name": "Umoja Microfinance Rwanda",
+"contact_email": "admin@umoja.rw",
+"interest_rate": "11.50"
+}
+Returns `201 {"id": 1, "company_name": "Umoja Microfinance Rwanda", ...}`
+
+List lenders:
+GET /api/lenders/
+
+---
+
+### Alert Logs
+GET /api/alerts/
+Shows every background alert attempt — this is the async evidence.
+
+---
+
+## Performance Decision
+
+I used page-number pagination with PAGE_SIZE=10 on the financing request feed.
+Loan request data changes frequently  new requests come in, statuses update.
+A cache would go stale and need complex invalidation logic.
+Pagination returns current data in small chunks, keeping each response under 5KB.
+That is exactly what Peter asked for lightweight responses on slow mobile connections
+in Kenya and Rwanda.
+
+---
+
+## AI Use
+
+I used Claude (Anthropic) for:
+- explaining DRF serializer validation and ViewSet routing
+- reviewing the exception handler structure
+- formatting this README and schema.yml
+
+All design decisions, business rules, and trade-off reasoning are my own,
+carried forward from my Week 1 domain analysis and feedback gotten from my facilitator. The Esther Mwangi story,
+the Kisumu context, and the three-status decision are all from my own thinking.
