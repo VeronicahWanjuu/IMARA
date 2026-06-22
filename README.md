@@ -1,110 +1,59 @@
-# Imara Financial Services Assessment Shell
+# Imara Financial Services API
 
-This repository is the starter shell for the `2793` Advanced Python assessment sequence. It is intentionally **not** a runnable Django project on day one. You will create your personal repository from GitHub Classroom once in `F1` and continue using that same repository through `F2` and the Summative.
+A Django REST Framework API for merchant onboarding and financing requests,
+built for East African merchants, field agents, and lending partners.
 
-## What this repository provides
+---
 
-- repo hygiene and workflow structure
-- the Imara assessment continuity model
-- documentation templates for assessed artifacts:
-  - `ADR.md`
-  - `DECISION_LOG.md`
-  - `BUG_REPORT.md`
-- a Pull Request template that supports grading, trade-off reasoning, and AI disclosure
-- a lightweight CI workflow for repo hygiene only
-- public autograding contracts that define the minimum objective checks for each stage
+## Project journey
 
-## What you must create yourself in F1
+This repository was built across three assessment stages:
 
-This is part of the learning design. In `F1`, you are expected to bootstrap the application yourself, including:
-
-- the Django project itself
-- `manage.py`
-- the project configuration package
-- installed apps and URL routing
-- Django REST Framework setup
-- async worker wiring when you implement alerts
-- your initial models, serializers, views, and endpoints
-
-## What this repository does not provide
-
-- a prebuilt Django project
-- working starter endpoints
-- ready-made app modules
-- hidden grading tests
-- pre-written assessed reasoning
-- a solved async or deployment setup
-
-## Repository model for the full module
-
-You accept the GitHub Classroom invitation once in `F1`. After that:
-
-- you keep the same repository through all three assessments
-- `main` is the stable branch
-- you create a new working branch for each assessment
-- you submit the Pull Request URL in Canvas, not the repository URL
-
-### Branch model
-
-| Assessment | Working branch | PR target |
+| Stage | Branch | What was built |
 |---|---|---|
-| F1 | `f1/mvp` | `main` |
-| F2 | `f2/compliance-retrofit` | `main` |
-| Summative | `summative/release-hardening` | `main` |
+| F1 MVP | f1/mvp | Core API, async alerts, pagination |
+| F2 Compliance | f2/compliance-retrofit | Auth, RBAC, audit logging |
+| Summative | summative/release-hardening | Bug fixes, tests, deployment |
 
-### Recommended student repository naming
+---
 
-`advanced-python-imara-<github-username>`
-
-## Assessment journey
-
-### F1: MVP - Merchant API, Async Alerts, and Performance Foundations
-
-You will use this repo shell to build the first real application increment, including:
-
-- bootstrapping the Django project and configuration
-- merchant registration/profile API work
-- financing request creation
-- lender-facing request listing
-- validation and typed implementation
-- one async alert flow
-- one performance-minded feature such as pagination or caching
-- `ADR.md`
-
-### F2: Compliance Retrofit - Auth, RBAC, Privacy, and Auditability
-
-You continue from the same repository and add:
-
-- stronger authentication
-- RBAC and access boundaries
-- privacy and auditability controls
-- updated docs
-- `DECISION_LOG.md`
-
-### Summative: Release Hardening - Debug, Test, Deploy, and Defend
-
-You continue from the same repository and harden it through:
-
-- targeted bug fixing
-- stronger automated tests
-- deployment/runtime configuration
-- release-readiness documentation
-- `BUG_REPORT.md`
-
-## Local setup
-
-### 1. Clone your GitHub Classroom repository
+## Quick start
 
 ```bash
-git clone <your-classroom-repo-url>
-cd advanced-python-imara-<github-username>
+pip install -r requirements.txt
+python manage.py migrate --noinput
+python manage.py runserver
+```
+
+Run tests:
+
+```bash
+python -m pytest -q
+```
+
+---
+
+## Local setup (full)
+
+### 1. Clone the repo
+
+```bash
+git clone <your-repo-url>
+cd advanced-python-imara-VeronicahWanjuu
 ```
 
 ### 2. Create and activate a virtual environment
 
 ```bash
-python3 -m venv .venv
+python -m venv .venv
 source .venv/bin/activate
+```
+
+On Windows PowerShell:
+
+```powershell
+python -m venv .venv
+.venv\Scripts\activate
 ```
 
 ### 3. Install dependencies
@@ -113,100 +62,165 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-### 4. Configure environment variables
+### 4. Set up environment variables
 
 ```bash
 cp .env.example .env
 ```
 
-Update values in `.env` as needed for your local setup.
+Edit `.env` and set a real `SECRET_KEY`.
 
-### 5. Bootstrap your Django project and apps
+### 5. Run migrations
 
-You are expected to create the Django project and the initial application structure yourself during `F1`.
+```bash
+python manage.py migrate --noinput
+```
 
-### 6. Install and configure the project components you choose
+### 6. Create a superuser
 
-At minimum, your implementation should introduce:
+```bash
+python manage.py createsuperuser
+```
 
-- a Django project package
-- `manage.py`
-- DRF-enabled API configuration
-- at least the app boundaries needed for your chosen solution
-- routing and settings that allow the system to run
+### 7. Start the server
 
-### 7. Run the application and worker you build
+```bash
+python manage.py runserver
+```
 
-Once your project exists, document your own run commands in the README.
+### 8. Start the Celery worker (second terminal, optional)
+
+```bash
+celery -A imara_project worker --loglevel=info
+```
+
+Redis must be running for Celery. Start it with Docker:
+
+```bash
+docker run -d -p 6379:6379 redis:alpine
+```
+
+If Redis is not running, financing requests still work. Alerts are skipped and logged.
+
+---
+
+## Docker Compose (recommended for full stack)
+
+Starts Django, Redis, and the Celery worker together:
+
+```bash
+cp .env.example .env
+docker compose up --build
+```
+
+See `DEPLOYMENT.md` for full deployment guidance.
+
+---
 
 ## Environment variables
 
 | Variable | Required | Purpose |
 |---|---|---|
-| `SECRET_KEY` | Yes | Django application secret |
-| `DEBUG` | Yes | Local debug mode |
-| `ALLOWED_HOSTS` | Yes | Comma-separated allowed hosts |
-| `CELERY_BROKER_URL` | No | Queue broker connection for async alerts |
-| `CELERY_RESULT_BACKEND` | No | Async task result backend |
+| SECRET_KEY | Yes | Django signing key |
+| DEBUG | Yes | Set False in production |
+| ALLOWED_HOSTS | Yes | Comma-separated hostnames |
+| CELERY_BROKER_URL | No | Redis URL for alerts |
+| CELERY_RESULT_BACKEND | No | Redis URL for task results |
 
-## Minimum repo shape by the end of F1
+---
 
-By the end of `F1`, a grader should be able to see a repository that now contains:
+## API endpoints
 
-- a Django project created by you
-- application modules that support your API design
-- environment setup instructions in the README
-- `ADR.md`
-- API code and documentation or schema evidence
-- evidence of async alert handling
-- one performance-minded improvement
+| Method | URL | Auth | Purpose |
+|---|---|---|---|
+| GET | /api/health/ | None | Health and DB readiness check |
+| POST | /api/auth/token/ | None | Get API token |
+| POST | /api/auth/session-login/ | None | Session login for staff |
+| POST | /api/merchants/ | None | Register a merchant |
+| GET | /api/merchants/ | Any auth | List merchants |
+| GET | /api/merchants/{id}/ | Any auth | Get one merchant |
+| POST | /api/financing/requests/ | None | Submit financing request |
+| GET | /api/financing/requests/ | Staff or Lender | List all requests |
+| PATCH | /api/financing/requests/{id}/ | Any auth | Update request status |
+| GET | /api/alerts/ | None | Alert log (async evidence) |
+| GET | /api/audit/ | Any auth | Audit trail |
 
-## Assessed artifact locations
+---
 
-Place these in the repository root when each stage requires them:
+## Async alerts
 
-- `ADR.md`
-- `DECISION_LOG.md`
-- `BUG_REPORT.md`
+When a financing request is created or updated, Celery fires a background alert.
+Esther gets her 201 immediately. The SMS-style alert fires separately.
+This is like M-PESA — you get "processing" instantly, the confirmation comes after.
 
-Use the templates in `docs/templates/` as starting points. Replace the prompts with your own decisions and evidence.
+Start the worker:
 
-## Autograding contract
+```bash
+celery -A imara_project worker --loglevel=info
+```
 
-GitHub Classroom autograding checks only the minimum objective baseline for each stage. Read these before you start work:
+---
 
-- [Runtime Contract](docs/autograding/RUN_CONTRACT.md)
-- [F1 Contract](docs/autograding/F1_CONTRACT.md)
-- [F2 Contract](docs/autograding/F2_CONTRACT.md)
-- [Summative Contract](docs/autograding/SUMMATIVE_CONTRACT.md)
+## Test suite
 
-These contracts do not tell you how to design the project. They define the minimum public interface the hidden checks rely on.
+Tests are in the `tests/` folder:
 
-## Pull Request workflow
+| File | What it covers |
+|---|---|
+| tests/test_models.py | Model behavior, constraints, defaults |
+| tests/test_api.py | API integration, validation, error shape, audit log |
+| tests/test_security.py | Auth endpoints, RBAC, access control boundaries |
 
-For every assessment:
+Run all tests:
 
-1. Branch from the current `main`.
-2. Complete the work for that stage.
-3. Open a Pull Request back into `main`.
-4. Submit the Pull Request URL in Canvas.
+```bash
+python -m pytest -v
+```
 
-## AI-use disclosure expectations
+---
 
-Limited AI support is allowed only within course rules. If you use AI, disclose it clearly in your PR and README annex:
+## Key documents
 
-- what tool you used
-- what you asked it to help with
-- what you changed before accepting the output
-- what you can explain independently
+| File | Purpose |
+|---|---|
+| ADR.md | Architecture decision: disbursement as separate resource |
+| DECISION_LOG.md | F2 compliance decisions: auth, RBAC, audit |
+| BUG_REPORT.md | Summative bugs found, fixed, and regression evidence |
+| DEPLOYMENT.md | Full deployment and runtime guide |
 
-Do not submit code or reasoning you cannot defend in the technical defense process.
+---
 
-## Integrity and continuity signals
+## Stakeholders
 
-This repo structure is also part of the authorship and integrity model. Over time, graders should be able to see:
+- **David** — wants launch readiness and external confidence
+- **Amina** — wants stable, testable, deployable system
+- **Neema** — wants audit and privacy guarantees through release hardening
+- **Brian** — field agent who registers merchants and submits financing requests
+- **Esther** — merchant in Kisumu who uses the platform
 
-- commit history that grows across the trimester
-- earlier artifacts still present and improved
-- trade-off reasoning that evolves with the codebase
-- PR discussion and evidence tied to each assessment stage
+---
+
+## Summative: Release Hardening — what changed
+
+Three bugs were found and fixed. See `BUG_REPORT.md` for full analysis.
+
+Summary:
+- `MerchantViewSet` was open to anonymous access even after F2 added auth
+- `AuditLog` writes had no error handling so a DB failure crashed the response
+- `requirements.txt` was corrupted and missing celery, pytest, gunicorn
+
+The test suite was expanded to 40+ tests covering models, API behavior,
+error response shape, audit log writes, and RBAC boundaries.
+
+A `Dockerfile` and `docker-compose.yml` were added for reproducible deployment.
+
+---
+
+## AI use disclosure
+
+Claude (Anthropic) was used to:
+- help understand the structure the test suite and explain pytest-django fixture patterns
+- review bug analysis for technical accuracy
+- help format DEPLOYMENT.md, BUG_REPORT.md, and this README
+- suggest the docker-compose.yml structure for tying Redis and Django together
+
